@@ -15,9 +15,11 @@ mod util;
 mod wifi;
 mod workers;
 
+use std::fs::{File, TryLockError};
 use std::io::Write;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use cxx_qt_lib::QQmlApplicationEngine;
@@ -77,19 +79,33 @@ pub fn sd_notify(state: &str) {
     };
 }
 
-/// Two instances would race to auto-import the same card: a second launch just raises the first.
-/// Err(()) when another instance is running.
-fn acquire_single_instance() -> Result<Option<UnixListener>, ()> {
-    // same path QLocalServer used, so an old instance still answers during an upgrade
-    let path = std::env::temp_dir().join("photo-spool-single-instance");
-    if let Ok(mut s) = UnixStream::connect(&path) {
-        let _ = s.write_all(b"show");
-        return Err(());
-    }
-    let _ = std::fs::remove_file(&path);
-    Ok(UnixListener::bind(&path)
+fn acquire_single_instance(dir: &Path) -> Result<(Option<File>, Option<UnixListener>), ()> {
+    let sock = dir.join("single-instance");
+    let lock = match lock_instance(dir) {
+        Ok(lock) => lock,
+        Err(TryLockError::WouldBlock) => {
+            if let Ok(mut s) = UnixStream::connect(&sock) {
+                let _ = s.write_all(b"show");
+            }
+            return Err(());
+        }
+        Err(TryLockError::Error(e)) => {
+            log::warn!("single-instance lock: {e}");
+            return Ok((None, None));
+        }
+    };
+    let _ = std::fs::remove_file(&sock);
+    let listener = UnixListener::bind(&sock)
         .map_err(|e| log::warn!("single-instance socket: {e}"))
-        .ok())
+        .ok();
+    Ok((Some(lock), listener))
+}
+
+fn lock_instance(dir: &Path) -> Result<File, TryLockError> {
+    std::fs::create_dir_all(dir).map_err(TryLockError::Error)?;
+    let lock = File::create(dir.join("single-instance.lock")).map_err(TryLockError::Error)?;
+    lock.try_lock()?;
+    Ok(lock)
 }
 
 struct StderrLog;
@@ -121,7 +137,9 @@ fn main() {
         }
     }
 
-    let Ok(listener) = acquire_single_instance() else {
+    let Ok((_instance_lock, listener)) =
+        acquire_single_instance(&paths::runtime_dir().join(paths::APP_NAME))
+    else {
         return;
     };
     *INSTANCE_LISTENER.lock().unwrap() = listener;
@@ -152,6 +170,52 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
+    use std::io::Read;
+    use std::os::unix::net::{UnixListener, UnixStream};
+
+    use super::acquire_single_instance;
+    use crate::testutil::Isolated;
+
+    #[test]
+    fn second_launch_raises_the_first() {
+        let iso = Isolated::new();
+        let dir = iso.root.join("run");
+        let (lock, listener) = acquire_single_instance(&dir).unwrap();
+        assert!(lock.is_some());
+        let listener = listener.unwrap();
+        assert!(acquire_single_instance(&dir).is_err());
+        listener.set_nonblocking(true).unwrap();
+        let mut msg = String::new();
+        let (mut conn, _) = listener.accept().unwrap();
+        conn.read_to_string(&mut msg).unwrap();
+        assert_eq!(msg, "show");
+    }
+
+    #[test]
+    fn held_lock_blocks_launch_before_the_socket_exists() {
+        let iso = Isolated::new();
+        let held = File::create(iso.root.join("single-instance.lock")).unwrap();
+        held.try_lock().unwrap();
+        assert!(acquire_single_instance(&iso.root).is_err());
+        assert!(!iso.root.join("single-instance").exists());
+    }
+
+    #[test]
+    fn free_lock_takes_over_a_squatted_socket() {
+        let iso = Isolated::new();
+        let sock = iso.root.join("single-instance");
+        let squatter = UnixListener::bind(&sock).unwrap();
+        let (lock, listener) = acquire_single_instance(&iso.root).unwrap();
+        assert!(lock.is_some());
+        let listener = listener.unwrap();
+        UnixStream::connect(&sock).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        squatter.set_nonblocking(true).unwrap();
+        assert!(listener.accept().is_ok());
+        assert!(squatter.accept().is_err());
+    }
+
     #[test]
     fn app_version_is_spec_version() {
         let spec = include_str!("../packaging/photo-spool.spec");

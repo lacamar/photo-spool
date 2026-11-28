@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.8
+Version:        0.6.9
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -118,6 +118,12 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.9-1
+- Cargo.lock updated to the 23 bead versions
+- cc, plist and find-msvc-tools pinned back from newer releases
+- just lint and just test (61 tests) pass
+- commit 16d3f0f
+
 * Thu Nov 12 2026 Photo Spool <noreply@example.com> - 0.6.8-1
 - Retry files after Wi-Fi iPhone remount
 - Clean staging dir when nothing is new

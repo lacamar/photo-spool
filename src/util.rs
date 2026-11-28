@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
@@ -9,14 +9,28 @@ pub struct Captured {
     pub stdout: Vec<u8>,
 }
 
-/// Runs `cmd` with stdout captured and stderr discarded; kills it after `timeout`.
 pub fn run_capture(cmd: &mut Command, timeout: Duration) -> Option<Captured> {
+    run_capture_input(cmd, None, timeout)
+}
+
+pub fn run_capture_input(
+    cmd: &mut Command,
+    input: Option<Vec<u8>>,
+    timeout: Duration,
+) -> Option<Captured> {
     let mut child = cmd
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
+    if let Some((input, mut stdin)) = input.zip(child.stdin.take()) {
+        thread::spawn(move || stdin.write_all(&input));
+    }
     let mut out = child.stdout.take()?;
     let reader = thread::spawn(move || {
         let mut buf = Vec::new();
@@ -159,6 +173,18 @@ mod tests {
     use crate::testutil::Isolated;
     use std::fs::File;
     use std::time::SystemTime;
+
+    #[test]
+    fn run_capture_input_feeds_stdin() {
+        let input = vec![b'x'; 1 << 20];
+        let out = run_capture_input(
+            &mut Command::new("cat"),
+            Some(input.clone()),
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        assert_eq!(out.stdout, input);
+    }
 
     #[test]
     fn percent_decode_matches_encode_uri_component() {

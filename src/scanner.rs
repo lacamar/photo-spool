@@ -200,32 +200,24 @@ fn read_metadata_uncached(files: &[PathBuf]) -> HashMap<PathBuf, Candidate> {
     if files.is_empty() {
         return HashMap::new();
     }
-    // argfile keeps a full card under ARG_MAX
-    let argfile = std::env::temp_dir().join(format!(
-        "photo-spool-exif-{}-{:?}.txt",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let list = files
+    let (argv_paths, argfile_paths): (Vec<String>, Vec<String>) = files
         .iter()
         .map(|f| lossy(f))
-        .collect::<Vec<_>>()
-        .join("\n");
-    if std::fs::write(&argfile, list).is_err() {
-        return HashMap::new();
-    }
-    let result = util::run_capture(
-        Command::new("exiftool").arg("-@").arg(&argfile).args([
-            "-j",
-            "-Model",
-            "-DateTimeOriginal",
-            "-CreateDate",
-            "-FileSize#",
-        ]),
+        .partition(|f| f.contains(['\n', '\r']));
+    let result = util::run_capture_input(
+        Command::new("exiftool")
+            .args(["-@", "-"])
+            .args(argv_paths)
+            .args([
+                "-j",
+                "-Model",
+                "-DateTimeOriginal",
+                "-CreateDate",
+                "-FileSize#",
+            ]),
+        Some(argfile_paths.join("\n").into_bytes()),
         EXIFTOOL_BATCH_TIMEOUT,
     );
-    let _ = std::fs::remove_file(&argfile);
-    // exiftool exits 1 on any per-file warning but still emits JSON for the rest
     let Some(result) = result.filter(|r| !r.stdout.is_empty()) else {
         return HashMap::new();
     };
@@ -522,6 +514,33 @@ mod tests {
         let mut m = parse_exiftool_records(recs.as_array().unwrap());
         fill_missing_camera_models(&mut m);
         assert_eq!(m[Path::new("/c/c.mp4")].camera_model, "");
+    }
+
+    #[test]
+    fn metadata_read_for_names_unsafe_in_argfiles() {
+        let iso = Isolated::new();
+        let files: Vec<PathBuf> = [
+            "IMG_1.JPG",
+            "IMG\n2.JPG",
+            "IMG\n#3.JPG",
+            "IMG\r4.JPG",
+            "IMG$5.JPG",
+            "IMG@6.JPG",
+            "IMG\\7.JPG",
+            "IMG\n 8.JPG",
+        ]
+        .iter()
+        .map(|n| iso.root.join("card").join(n))
+        .collect();
+        for f in &files {
+            touch(f, b"bogus");
+        }
+        let found = read_metadata(&files, None);
+        let sizes: Vec<Option<i64>> = files
+            .iter()
+            .map(|f| found.get(f).map(|c| c.size_bytes))
+            .collect();
+        assert_eq!(sizes, vec![Some(5); files.len()]);
     }
 
     #[test]

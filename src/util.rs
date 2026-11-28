@@ -86,22 +86,49 @@ pub fn stem(p: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// rename, falling back to copy + delete across filesystems (like shutil.move).
 pub fn move_file(src: &Path, dest: &Path) -> std::io::Result<()> {
-    match std::fs::rename(src, dest) {
+    match rename_noreplace(src, dest) {
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
-            std::fs::copy(src, dest)?;
-            let meta = src.metadata()?;
-            let times = std::fs::FileTimes::new()
-                .set_accessed(meta.accessed()?)
-                .set_modified(meta.modified()?);
-            std::fs::File::options()
-                .write(true)
-                .open(dest)?
-                .set_times(times)?;
+            copy_into_place(src, dest)?;
             std::fs::remove_file(src)
         }
         r => r,
+    }
+}
+
+fn copy_into_place(src: &Path, dest: &Path) -> std::io::Result<()> {
+    let part = dest.with_added_extension("part");
+    copy_with_times(src, &part)
+        .and_then(|()| rename_noreplace(&part, dest))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
+}
+
+fn copy_with_times(src: &Path, dest: &Path) -> std::io::Result<()> {
+    std::fs::copy(src, dest)?;
+    let meta = src.metadata()?;
+    let times = std::fs::FileTimes::new()
+        .set_accessed(meta.accessed()?)
+        .set_modified(meta.modified()?);
+    std::fs::File::options()
+        .write(true)
+        .open(dest)?
+        .set_times(times)
+}
+
+fn rename_noreplace(src: &Path, dest: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = std::ffi::CString::new(src.as_os_str().as_bytes())?;
+    let to = std::ffi::CString::new(dest.as_os_str().as_bytes())?;
+    let (cwd, flags) = (libc::AT_FDCWD, libc::RENAME_NOREPLACE);
+    if unsafe { libc::renameat2(cwd, from.as_ptr(), cwd, to.as_ptr(), flags) } == 0 {
+        return Ok(());
+    }
+    match std::io::Error::last_os_error() {
+        e if e.raw_os_error() != Some(libc::EINVAL) => Err(e),
+        _ if dest.symlink_metadata().is_ok() => Err(std::io::ErrorKind::AlreadyExists.into()),
+        _ => std::fs::rename(src, dest),
     }
 }
 
@@ -129,6 +156,9 @@ pub fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::Isolated;
+    use std::fs::File;
+    use std::time::SystemTime;
 
     #[test]
     fn percent_decode_matches_encode_uri_component() {
@@ -145,6 +175,54 @@ mod tests {
         assert_eq!(suffix(Path::new("/a/DSC1.ARW")), ".ARW");
         assert_eq!(suffix(Path::new("/a/.hidden")), "");
         assert_eq!(stem(Path::new("/a/IMG_7731D.DNG")), "IMG_7731D");
+    }
+
+    #[test]
+    fn move_file_never_overwrites() {
+        let iso = Isolated::new();
+        let (src, dest) = (iso.root.join("a.dng"), iso.root.join("b.dng"));
+        std::fs::write(&src, b"new").unwrap();
+        std::fs::write(&dest, b"old").unwrap();
+        let err = move_file(&src, &dest).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"old");
+        assert_eq!(std::fs::read(&src).unwrap(), b"new");
+    }
+
+    #[test]
+    fn copy_into_place_keeps_times_and_drops_part() {
+        let iso = Isolated::new();
+        let (src, dest) = (iso.root.join("a.dng"), iso.root.join("b.dng"));
+        std::fs::write(&src, b"raw").unwrap();
+        let mtime = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+        File::options()
+            .write(true)
+            .open(&src)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
+        copy_into_place(&src, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"raw");
+        assert_eq!(dest.metadata().unwrap().modified().unwrap(), mtime);
+        assert!(!iso.root.join("b.dng.part").exists());
+    }
+
+    #[test]
+    fn copy_into_place_failure_leaves_no_partial_file() {
+        let iso = Isolated::new();
+        let (src, taken) = (iso.root.join("a.dng"), iso.root.join("b.dng"));
+        std::fs::write(&src, b"new").unwrap();
+        std::fs::write(&taken, b"old").unwrap();
+        let err = copy_into_place(&src, &taken).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&taken).unwrap(), b"old");
+        assert!(!iso.root.join("b.dng.part").exists());
+
+        let unreadable_regular_file = Path::new("/proc/self/mem");
+        let fresh = iso.root.join("c.dng");
+        assert!(copy_into_place(unreadable_regular_file, &fresh).is_err());
+        assert!(!fresh.exists());
+        assert!(!iso.root.join("c.dng.part").exists());
     }
 
     #[test]

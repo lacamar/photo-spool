@@ -107,6 +107,57 @@ impl Env {
             .map(|d| d.flatten().map(|e| e.path()).collect())
             .unwrap_or_default()
     }
+
+    fn enable_delete_originals(&self) {
+        db::set_setting(
+            &self.conn,
+            "delete_originals_after_import",
+            &serde_json::json!(true),
+        )
+        .unwrap();
+    }
+
+    fn run_with_exiftool_prelude(&self, prelude: &str) -> i64 {
+        let wrapper = self.dnglab.with_file_name("exiftool");
+        let real = util::which("exiftool").unwrap();
+        std::fs::write(
+            &wrapper,
+            format!("#!/bin/sh\n{prelude}\nexec '{}' \"$@\"\n", lossy(&real)),
+        )
+        .unwrap();
+        std::fs::set_permissions(
+            &wrapper,
+            std::os::unix::fs::PermissionsExt::from_mode(0o755),
+        )
+        .unwrap();
+        let old_path = std::env::var("PATH").unwrap();
+        unsafe {
+            std::env::set_var(
+                "PATH",
+                format!("{}:{old_path}", lossy(wrapper.parent().unwrap())),
+            )
+        };
+        let id = self.run(None, false);
+        unsafe { std::env::set_var("PATH", old_path) };
+        id
+    }
+
+    fn assert_failed_keeping_original(&self, id: i64, original: &Path, error: &str) {
+        assert_eq!(self.counts(id), ("completed".into(), 0, 0, 1));
+        assert!(original.is_file());
+        let (recorded_error, imports, bytes_saved): (String, i64, i64) = self
+            .conn
+            .query_row(
+                "SELECT f.error_message, (SELECT COUNT(*) FROM imports), s.bytes_saved \
+                 FROM session_files f JOIN sessions s ON s.id = f.session_id WHERE s.id = ?",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert!(recorded_error.contains(error), "{recorded_error}");
+        assert_eq!((imports, bytes_saved), (0, 0));
+        assert!(scanner::find_importable_files(&self.iso.root.join("pictures")).is_empty());
+    }
 }
 
 #[test]
@@ -381,12 +432,7 @@ fn selecting_a_subset_still_infers_camera_model_from_the_full_card() {
 #[test]
 fn delete_originals_setting_removes_source_after_import() {
     let env = Env::new();
-    db::set_setting(
-        &env.conn,
-        "delete_originals_after_import",
-        &serde_json::json!(true),
-    )
-    .unwrap();
+    env.enable_delete_originals();
     let f = env.write("clip.mov", b"bytes");
     let id = env.run(None, false);
     assert_eq!(env.counts(id).1, 1);
@@ -427,35 +473,30 @@ fn file_vanishing_mid_scan_is_skipped_not_failed() {
     let env = Env::new();
     let transient = env.write("IMG_0001D.DNG", b"transient");
     env.write("IMG_0002.mov", b"kept");
-    // exiftool wrapper deletes the transient file first, as iOS does mid-scan
-    let wrapper = env.dnglab.with_file_name("exiftool");
-    let real = util::which("exiftool").unwrap();
-    std::fs::write(
-        &wrapper,
-        format!(
-            "#!/bin/sh\nrm -f '{}'\nexec '{}' \"$@\"\n",
-            lossy(&transient),
-            lossy(&real)
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(
-        &wrapper,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
-    let old_path = std::env::var("PATH").unwrap();
-    // SAFETY: Isolated holds the env lock for this test
-    unsafe {
-        std::env::set_var(
-            "PATH",
-            format!("{}:{old_path}", lossy(wrapper.parent().unwrap())),
-        )
-    };
-    let id = env.run(None, false);
-    unsafe { std::env::set_var("PATH", old_path) };
+    let id = env.run_with_exiftool_prelude(&format!("rm -f '{}'", lossy(&transient)));
     assert_eq!(env.counts(id), ("completed".into(), 1, 0, 0));
     assert_eq!(env.file_rows(id).len(), 1);
+}
+
+#[test]
+fn unreadable_dest_fails_the_file_and_keeps_the_original() {
+    let env = Env::new();
+    env.enable_delete_originals();
+    let raw = env.write("DSC00001.ARW", &b"fake raw bytes".repeat(10000));
+    let id = env.run_with_exiftool_prelude(
+        r#"case " $* " in *" -overwrite_original "*) for a; do :; done; rm -f "$a"; exit 0;; esac"#,
+    );
+    env.assert_failed_keeping_original(id, &raw, "No such file");
+}
+
+#[test]
+fn empty_dest_fails_the_file_and_keeps_the_original() {
+    let env = Env::new();
+    env.enable_delete_originals();
+    std::fs::write(&env.dnglab, FAKE_DNGLAB.replace("cp -p \"$f\"", ":>")).unwrap();
+    let raw = env.write("DSC00001.ARW", &b"fake raw bytes".repeat(10000));
+    let id = env.run(None, false);
+    env.assert_failed_keeping_original(id, &raw, "Placed file is empty");
 }
 
 #[test]

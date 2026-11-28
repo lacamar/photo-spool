@@ -654,7 +654,15 @@ impl Placer<'_> {
         } else if cand.camera_model_inferred && scanner::is_video(&dest) {
             converter::set_camera_model(&dest, &cand.camera_model);
         }
-        let dest_bytes = dest.metadata().map_or(0, |m| m.len() as i64);
+        let dest_bytes = match dest.metadata() {
+            Ok(m) if m.len() > 0 => m.len() as i64,
+            unverified => {
+                let _ = std::fs::remove_file(&dest);
+                let error =
+                    unverified.map_or_else(|e| e.to_string(), |_| "Placed file is empty".into());
+                return record_file(conn, session_id, &name, "failed", "", &error, order);
+            }
+        };
         let dest_str = lossy(&dest);
         let inserted = conn.execute(
             "INSERT INTO imports (source_hash, source_filename, source_bytes, camera_model, \

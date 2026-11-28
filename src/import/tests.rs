@@ -72,6 +72,14 @@ impl Env {
         self.run_with(req, Some(self.dnglab.clone())).0
     }
 
+    fn finished(&self, session_id: Option<i64>) -> Event {
+        Event::Finished {
+            session_id,
+            source_root: lossy(&self.card),
+            mark_only: false,
+        }
+    }
+
     fn counts(&self, id: i64) -> (String, i64, i64, i64) {
         self.conn
             .query_row(
@@ -247,7 +255,7 @@ fn converted_file_is_placed_as_dng_and_progress_names_the_source() {
         ]
     );
     assert_eq!(events.first(), Some(&Event::Started(id)));
-    assert_eq!(events.last(), Some(&Event::Finished(id)));
+    assert_eq!(events.last(), Some(&env.finished(Some(id))));
 }
 
 #[test]
@@ -522,7 +530,26 @@ fn session_error_marks_failed_and_still_finishes() {
         .unwrap();
     assert_eq!(status, "failed");
     assert!(!err.is_empty());
-    assert_eq!(events.last(), Some(&Event::Finished(id)));
+    assert_eq!(events.last(), Some(&env.finished(Some(id))));
+}
+
+#[test]
+fn session_that_cannot_start_still_finishes_with_its_source_root() {
+    let env = Env::new();
+    let req = ImportRequest {
+        source_root: lossy(&env.card),
+        device_label: "T".into(),
+        kind: "bogus".into(),
+        ..Default::default()
+    };
+    let (tx, rx) = mpsc::channel();
+    let tx = Mutex::new(tx);
+    Pipeline::for_test(move |e| tx.lock().unwrap().send(e).unwrap(), None)
+        .run_session(&env.conn, &req);
+    assert_eq!(
+        Receiver::iter(&rx).collect::<Vec<_>>(),
+        [env.finished(None)]
+    );
 }
 
 #[test]

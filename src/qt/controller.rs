@@ -413,7 +413,11 @@ impl AppController {
                 total,
                 file,
             } => self.on_session_progress(session_id, phase, done, total, file),
-            Event::Finished(id) => self.on_session_finished(id),
+            Event::Finished {
+                session_id,
+                source_root,
+                mark_only,
+            } => self.on_session_finished(session_id, &source_root, mark_only),
             Event::DnglabUnavailable(_) => self.emit_toast(
                 "The DNG converter (dnglab) isn't installed -- install the dnglab package.",
             ),
@@ -489,42 +493,51 @@ impl AppController {
         ((total - done) as f64 * elapsed / progressed as f64).round() as i32
     }
 
-    fn on_session_finished(mut self: Pin<&mut Self>, session_id: i64) {
-        let Some(conn) = self.db() else { return };
-        type Row = (String, String, bool, String, String, i64, i64, i64);
-        let row: Option<Row> = conn
-            .query_row(
-                "SELECT source_root, device_label, mark_only, status, error_message, imported_count, duplicate_count, \
-                 failed_count FROM sessions WHERE id = ?",
-                [session_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
-            )
-            .ok();
-        let Some((root, label, mark_only, status, error, imported, duplicates, failed)) = row
-        else {
-            return;
-        };
+    fn on_session_finished(
+        mut self: Pin<&mut Self>,
+        session_id: Option<i64>,
+        root: &str,
+        mark_only: bool,
+    ) {
         {
             let mut r = self.as_mut().rust_mut();
-            r.in_flight_roots.remove(&root);
+            r.in_flight_roots.remove(root);
             r.inhibitor.end();
         }
-        // refresh the card's "N new" count for real imports and quiet mark-as-owned alike
         if !root.is_empty() {
             for e in self.source_entries() {
-                if e["mounted"] == json!(true) && e["rootPath"].as_str() == Some(root.as_str()) {
-                    self.request_stats(e["sourceKey"].as_str().unwrap_or(""), &root);
+                if e["mounted"] == json!(true) && e["rootPath"].as_str() == Some(root) {
+                    self.request_stats(e["sourceKey"].as_str().unwrap_or(""), root);
                 }
             }
         }
         if mark_only {
             return;
         }
-        if let (Some(s), Some(conn)) = (self.sessions(), self.db()) {
-            s.upsert(session_id, conn);
-        }
-        if session_id as i32 == self.active_session_id {
+        if session_id.is_some_and(|id| id as i32 == self.active_session_id) {
             self.as_mut().reset_active(-1, "");
+        } else {
+            let q = (self.queued_count - 1).max(0);
+            self.as_mut().rust_mut().queued_count = q;
+            self.as_mut().active_session_changed();
+        }
+        let (Some(session_id), Some(conn)) = (session_id, self.db()) else {
+            return;
+        };
+        type Row = (String, String, String, i64, i64, i64);
+        let row: Option<Row> = conn
+            .query_row(
+                "SELECT device_label, status, error_message, imported_count, duplicate_count, failed_count \
+                 FROM sessions WHERE id = ?",
+                [session_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            )
+            .ok();
+        let Some((label, status, error, imported, duplicates, failed)) = row else {
+            return;
+        };
+        if let Some(s) = self.sessions() {
+            s.upsert(session_id, conn);
         }
         let text = if status == "failed" {
             format!(

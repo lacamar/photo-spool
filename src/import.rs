@@ -40,7 +40,11 @@ pub enum Event {
         total: i64,
         file: String,
     },
-    Finished(i64),
+    Finished {
+        session_id: Option<i64>,
+        source_root: String,
+        mark_only: bool,
+    },
     DnglabUnavailable(i64),
 }
 
@@ -236,12 +240,25 @@ impl Pipeline {
         Ok(true)
     }
 
-    /// Always ends the session row (never left 'running') and drops its staging dir.
     pub fn run_session(&self, conn: &Connection, request: &ImportRequest) {
         let session_id = match self.start_session(conn, request) {
-            Ok(id) => id,
-            Err(e) => return log::error!("Could not start import session: {e}"),
+            Ok(id) => {
+                self.run_started(conn, request, id);
+                Some(id)
+            }
+            Err(e) => {
+                log::error!("Could not start import session: {e}");
+                None
+            }
         };
+        (self.emit)(Event::Finished {
+            session_id,
+            source_root: request.source_root.clone(),
+            mark_only: request.mark_only,
+        });
+    }
+
+    fn run_started(&self, conn: &Connection, request: &ImportRequest, session_id: i64) {
         let result = self.session_body(conn, request, session_id);
         let _ = std::fs::remove_dir_all(paths::staging_dir().join(format!("session-{session_id}")));
         let Err(e) = result else {
@@ -588,13 +605,10 @@ impl Pipeline {
         error: &str,
         ejectable: &str,
     ) -> anyhow::Result<()> {
-        let updated = conn.execute(
+        conn.execute(
             "UPDATE sessions SET status = ?, finished_at = ?, error_message = ?, ejectable_path = ? WHERE id = ?",
             params![status, db::now_utc(), error, ejectable, session_id],
-        );
-        // emitted regardless: the controller's in-flight/inhibit bookkeeping depends on it
-        (self.emit)(Event::Finished(session_id));
-        updated?;
+        )?;
         Ok(())
     }
 }

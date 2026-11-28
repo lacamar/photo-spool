@@ -98,7 +98,7 @@ impl Default for Controller {
             theme_accent: QString::default(),
             theme_custom: to_qvariant(&json!({})),
             start_hidden: crate::args().start_hidden,
-            app_version: QString::from(env!("CARGO_PKG_VERSION")),
+            app_version: QString::from(env!("PHOTO_SPOOL_VERSION")),
             rt: None,
             conn: None,
             phase_started: (String::new(), Instant::now(), 0),

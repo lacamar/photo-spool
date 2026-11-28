@@ -153,13 +153,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn version_matches_spec() {
+    fn app_version_is_spec_version() {
         let spec = include_str!("../packaging/photo-spool.spec");
         let v = spec
             .lines()
             .find_map(|l| l.strip_prefix("Version:"))
             .unwrap()
             .trim();
-        assert_eq!(v, env!("CARGO_PKG_VERSION"));
+        assert_eq!(v, env!("PHOTO_SPOOL_VERSION"));
     }
 }

@@ -14,6 +14,14 @@ fn qml_files(dir: &str, out: &mut Vec<String>) {
 }
 
 fn main() {
+    let spec = std::fs::read_to_string("packaging/photo-spool.spec").unwrap();
+    let version = spec
+        .lines()
+        .find_map(|l| l.strip_prefix("Version:"))
+        .unwrap()
+        .trim();
+    println!("cargo::rerun-if-changed=packaging/photo-spool.spec");
+    println!("cargo::rustc-env=PHOTO_SPOOL_VERSION={version}");
     let mut views = Vec::new();
     qml_files("qml", &mut views);
     views.sort();
@@ -28,7 +36,6 @@ fn main() {
     .include_dir("cpp")
     .cpp_file("cpp/shim.cpp")
     .build();
-    // the shim's static lib links after Qt; keep these past --as-needed
     for arg in [
         "-Wl,--push-state,--no-as-needed",
         "-lQt6Quick",

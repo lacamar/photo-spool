@@ -10,9 +10,6 @@ Source1:        %{name}-%{version}-vendor.tar.gz
 
 %global debug_package %{nil}
 
-Provides:       photo-import = %{version}-%{release}
-Obsoletes:      photo-import < %{version}-%{release}
-
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc-c++

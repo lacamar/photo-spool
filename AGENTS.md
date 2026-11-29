@@ -66,5 +66,4 @@ is undefined), so QML runs interpreted from the embedded sources, as it did unde
 
 `packaging/build-rpm.sh` archives HEAD and `cargo vendor`s crates into a second source tarball (mock builds
 are offline). The spec's `Version:` is the only version: `build.rs` passes it to the app as
-`PHOTO_SPOOL_VERSION`, and `Cargo.toml` has none. Bump it, add a changelog entry, tag `vX.Y.Z`. `dnf` installs prompt through polkit; confirm with `rpm -q photo-spool`. A system with the
-old `photo-import` service enabled needs one `systemctl --user enable --now photo-spool.service`.
+`PHOTO_SPOOL_VERSION`, and `Cargo.toml` has none. Bump it, add a changelog entry, tag `vX.Y.Z`. `dnf` installs prompt through polkit; confirm with `rpm -q photo-spool`.

@@ -2,7 +2,6 @@ use std::env;
 use std::path::PathBuf;
 
 pub const APP_NAME: &str = "photo-spool";
-const OLD_APP_NAME: &str = "photo-import";
 
 fn home() -> PathBuf {
     env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
@@ -15,12 +14,8 @@ fn xdg(var: &str, fallback: &[&str]) -> PathBuf {
     }
 }
 
-fn data_base() -> PathBuf {
-    xdg("XDG_DATA_HOME", &[".local", "share"])
-}
-
 pub fn data_home() -> PathBuf {
-    data_base().join(APP_NAME)
+    xdg("XDG_DATA_HOME", &[".local", "share"]).join(APP_NAME)
 }
 
 pub fn cache_home() -> PathBuf {
@@ -57,23 +52,6 @@ pub fn runtime_dir() -> PathBuf {
     }
 }
 
-fn migrate_data_home() {
-    let new_home = data_home();
-    if new_home.exists() {
-        return;
-    }
-    let old_home = data_base().join(OLD_APP_NAME);
-    if !old_home.exists() {
-        return;
-    }
-    if let Some(parent) = new_home.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    // cross-filesystem override, permissions, ...: degrade to a fresh data dir
-    let _ = std::fs::rename(old_home, new_home);
-}
-
 pub fn ensure_dirs() -> std::io::Result<()> {
-    migrate_data_home();
     std::fs::create_dir_all(data_home())
 }

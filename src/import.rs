@@ -49,10 +49,12 @@ pub enum Event {
 }
 
 pub fn find_dnglab() -> Option<PathBuf> {
-    let path = util::which("dnglab")?;
-    util::run_capture(Command::new(&path).arg("--version"), Duration::from_secs(5))
-        .filter(|o| o.status.success())
-        .map(|_| path)
+    util::run_capture(
+        Command::new("dnglab").arg("--version"),
+        Duration::from_secs(5),
+    )
+    .filter(|o| o.status.success())
+    .map(|_| "dnglab".into())
 }
 
 #[derive(Default)]

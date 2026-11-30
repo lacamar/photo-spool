@@ -127,10 +127,10 @@ impl Env {
 
     fn run_with_exiftool_prelude(&self, prelude: &str) -> i64 {
         let wrapper = self.dnglab.with_file_name("exiftool");
-        let real = util::which("exiftool").unwrap();
+        let old_path = std::env::var("PATH").unwrap();
         std::fs::write(
             &wrapper,
-            format!("#!/bin/sh\n{prelude}\nexec '{}' \"$@\"\n", lossy(&real)),
+            format!("#!/bin/sh\n{prelude}\nPATH='{old_path}' exec exiftool \"$@\"\n"),
         )
         .unwrap();
         std::fs::set_permissions(
@@ -138,7 +138,6 @@ impl Env {
             std::os::unix::fs::PermissionsExt::from_mode(0o755),
         )
         .unwrap();
-        let old_path = std::env::var("PATH").unwrap();
         unsafe {
             std::env::set_var(
                 "PATH",
@@ -256,6 +255,21 @@ fn converted_file_is_placed_as_dng_and_progress_names_the_source() {
     );
     assert_eq!(events.first(), Some(&Event::Started(id)));
     assert_eq!(events.last(), Some(&env.finished(Some(id))));
+}
+
+#[test]
+fn find_dnglab_resolves_through_path_only_when_it_runs() {
+    let env = Env::new();
+    let old_path = std::env::var("PATH").unwrap();
+    let bin = lossy(env.dnglab.parent().unwrap());
+    std::fs::write(&env.dnglab, "#!/bin/sh\nexit 0\n").unwrap();
+    unsafe { std::env::set_var("PATH", format!("{bin}:{old_path}")) };
+    let found = find_dnglab();
+    std::fs::write(&env.dnglab, "#!/bin/sh\nexit 1\n").unwrap();
+    let broken = find_dnglab();
+    unsafe { std::env::set_var("PATH", old_path) };
+    assert_eq!(found, Some(PathBuf::from("dnglab")));
+    assert_eq!(broken, None);
 }
 
 #[test]

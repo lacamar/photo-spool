@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -61,20 +61,6 @@ pub fn spawn_detached(cmd: &mut Command) -> std::io::Result<()> {
         .spawn()?;
     thread::spawn(move || child.wait());
     Ok(())
-}
-
-pub fn which(name: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH")?
-        .to_str()?
-        .split(':')
-        .map(|dir| Path::new(dir).join(name))
-        .find(|p| p.is_file() && is_executable(p))
-}
-
-fn is_executable(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    p.metadata()
-        .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
 }
 
 pub fn lossy(p: &Path) -> String {

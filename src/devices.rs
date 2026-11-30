@@ -101,16 +101,26 @@ fn ensure_gvfs_fuse_running(dir: &Path) {
     if gvfs_fuse_mounted(dir) {
         return;
     }
-    let bin = util::which("gvfsd-fuse").unwrap_or_else(|| "/usr/libexec/gvfsd-fuse".into());
-    if !bin.is_file() {
-        return;
+    match spawn_first_found(&["gvfsd-fuse", "/usr/libexec/gvfsd-fuse"], dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            log::warn!("Could not start gvfsd-fuse: {e}")
+        }
+        _ => {}
     }
-    let mut cmd = Command::new(bin);
-    cmd.arg(dir);
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-    if let Err(e) = util::spawn_detached(&mut cmd) {
-        log::warn!("Could not start gvfsd-fuse: {e}");
+}
+
+fn spawn_first_found(bins: &[&str], arg: &Path) -> std::io::Result<()> {
+    let mut last = std::io::ErrorKind::NotFound.into();
+    for bin in bins {
+        let mut cmd = Command::new(bin);
+        cmd.arg(arg);
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+        match util::spawn_detached(&mut cmd) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => last = e,
+            r => return r,
+        }
     }
+    Err(last)
 }
 
 fn gvfs_fallback_label(dirname: &str) -> String {
@@ -658,6 +668,14 @@ impl DeviceWatcher {
 mod tests {
     use super::*;
     use crate::testutil::Isolated;
+
+    #[test]
+    fn spawn_first_found_falls_back_past_missing_binaries() {
+        let dir = Path::new("/");
+        assert!(spawn_first_found(&["photo-spool-missing-bin", "true"], dir).is_ok());
+        let err = spawn_first_found(&["photo-spool-missing-bin", "/nonexistent/bin"], dir);
+        assert_eq!(err.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    }
 
     #[test]
     fn dcim_detection() {

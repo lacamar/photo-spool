@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.9
+Version:        0.6.10
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Sun Nov 29 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.10-1
+- Removed migrate_data_home, OLD_APP_NAME, spec Provides/Obsoletes photo-import and AGENTS.md photo-im
+- lint and tests pass
+
 * Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.9-1
 - Cargo.lock updated to the 23 bead versions
 - cc, plist and find-msvc-tools pinned back from newer releases

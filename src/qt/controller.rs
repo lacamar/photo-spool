@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::bridge::qobject::{AppController, SessionListModel, SourceListModel};
 use super::convert::{from_qvariant, strings, to_qvariant};
-use crate::desktop::{self, Inhibitor, Notifier, Portal, PortalChange};
+use crate::desktop::{self, Inhibitor, Notifier, NotifyAction, Portal, PortalChange};
 use crate::devices::{self, DeviceEvent, DeviceWatcher};
 use crate::import::{self, Event, ImportRequest, ImportWorker};
 use crate::workers::{self, PreviewWorker, StatsWorker};
@@ -263,7 +263,11 @@ impl AppController {
         };
         let notifier = {
             let qt = qt.clone();
-            Notifier::new(move |session_id| queue(&qt, move |c| c.on_notification_open(session_id)))
+            Notifier::new(move |action, session_id, token| {
+                queue(&qt, move |c| {
+                    c.on_notification_action(action, session_id, token)
+                })
+            })
         };
 
         let mtp_enabled = self
@@ -360,6 +364,7 @@ impl AppController {
                 "Photo Spool",
                 &format!("{label}: importing new photos…"),
                 None,
+                &[],
                 true,
                 -1,
             );
@@ -565,8 +570,19 @@ impl AppController {
             .is_some_and(|c| db::truthy(Some(&db::get_setting(c, "notify_on_complete"))));
         if let (true, Some(rt)) = (notify, &self.rt) {
             let transient = status != "failed" && imported == 0 && failed == 0;
-            rt.notifier
-                .send("Photo Spool", &text, Some(session_id), transient, -1);
+            let actions: &[NotifyAction] = if imported > 0 {
+                &[NotifyAction::App, NotifyAction::View, NotifyAction::Folder]
+            } else {
+                &[NotifyAction::App]
+            };
+            rt.notifier.send(
+                "Photo Spool",
+                &text,
+                Some(session_id),
+                actions,
+                transient,
+                -1,
+            );
         }
     }
 
@@ -919,19 +935,57 @@ impl AppController {
         }
     }
 
-    fn on_notification_open(self: Pin<&mut Self>, session_id: i64) {
-        let label: String = self
-            .db()
-            .and_then(|c| {
-                c.query_row(
-                    "SELECT device_label FROM sessions WHERE id = ?",
-                    [session_id],
-                    |r| r.get(0),
-                )
-                .ok()
-            })
-            .unwrap_or_default();
-        self.navigate_to_session(session_id as i32, qs(&label));
+    fn on_notification_action(
+        self: Pin<&mut Self>,
+        action: NotifyAction,
+        session_id: i64,
+        token: Option<String>,
+    ) {
+        if action == NotifyAction::App {
+            if let Some(t) = &token {
+                unsafe { std::env::set_var("XDG_ACTIVATION_TOKEN", t) };
+            }
+            let label: String = self
+                .db()
+                .and_then(|c| {
+                    c.query_row(
+                        "SELECT device_label FROM sessions WHERE id = ?",
+                        [session_id],
+                        |r| r.get(0),
+                    )
+                    .ok()
+                })
+                .unwrap_or_default();
+            self.navigate_to_session(session_id as i32, qs(&label));
+            return;
+        }
+        let Some(path) = self.db().and_then(|c| {
+            c.query_row(
+                "SELECT dest_path FROM session_files WHERE session_id = ? AND status = 'imported' \
+                 AND dest_path != '' ORDER BY sort_order LIMIT 1",
+                [session_id],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+        }) else {
+            self.emit_toast("No imported file to open.");
+            return;
+        };
+        let target = match action {
+            NotifyAction::View => path,
+            _ => Path::new(&path)
+                .parent()
+                .map(util::lossy)
+                .unwrap_or_default(),
+        };
+        let mut cmd = Command::new("xdg-open");
+        cmd.arg(&target);
+        if let Some(t) = token {
+            cmd.env("XDG_ACTIVATION_TOKEN", t);
+        }
+        if util::spawn_detached(&mut cmd).is_err() {
+            self.emit_toast("Could not open the file.");
+        }
     }
 
     pub fn set_imports_paused(mut self: Pin<&mut Self>, paused: bool) {
@@ -1082,8 +1136,14 @@ impl ksni::Tray for Tray {
         queue(&self.qt, |mut c| {
             c.as_mut().refresh_devices();
             if let Some(rt) = &c.rt {
-                rt.notifier
-                    .send("Photo Spool", "Checked for new photos.", None, true, 2500);
+                rt.notifier.send(
+                    "Photo Spool",
+                    "Checked for new photos.",
+                    None,
+                    &[],
+                    true,
+                    2500,
+                );
             }
         });
     }

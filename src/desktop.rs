@@ -1,6 +1,5 @@
 //! Session-bus integrations: notifications, suspend inhibit, file manager, XDG settings portal.
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -33,71 +32,93 @@ fn inner<'a>(v: &'a Value<'a>) -> &'a Value<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NotifyAction {
+    App,
+    View,
+    Folder,
+}
+
+impl NotifyAction {
+    const ALL: [(Self, &'static str, &'static str); 3] = [
+        (Self::App, "open", "Open"),
+        (Self::View, "view", "View image"),
+        (Self::Folder, "folder", "Show in folder"),
+    ];
+
+    fn key(self, session_id: i64) -> String {
+        let name = Self::ALL.iter().find(|a| a.0 == self).map_or("", |a| a.1);
+        format!("{name}:{session_id}")
+    }
+
+    fn parse(key: &str) -> Option<(Self, i64)> {
+        let (name, id) = key.split_once(':')?;
+        let action = Self::ALL.iter().find(|a| a.1 == name)?.0;
+        Some((action, id.parse().ok()?))
+    }
+}
+
 pub struct Notifier {
     conn: Option<Connection>,
-    session_by_id: Arc<Mutex<HashMap<u32, i64>>>,
 }
 
 impl Notifier {
-    /// `on_open(session_id)` runs on a listener thread when a notification's "Open" action fires.
-    pub fn new(on_open: impl Fn(i64) + Send + 'static) -> Self {
+    pub fn new(on_action: impl Fn(NotifyAction, i64, Option<String>) + Send + 'static) -> Self {
         let conn = session();
-        let session_by_id: Arc<Mutex<HashMap<u32, i64>>> = Arc::default();
         if let Some(c) = conn.clone() {
-            let map = session_by_id.clone();
             std::thread::spawn(move || {
                 let Ok(proxy) = Proxy::new(&c, NOTIFY.0, NOTIFY.1, NOTIFY.2) else {
                     return;
                 };
-                let (Ok(actions), Ok(closed)) = (
-                    proxy.receive_signal("ActionInvoked"),
-                    proxy.receive_signal("NotificationClosed"),
-                ) else {
+                let Ok(signals) = proxy.receive_all_signals() else {
                     return;
                 };
-                let map2 = map.clone();
-                std::thread::spawn(move || {
-                    for msg in closed {
-                        if let Ok((id, _reason)) = msg.body().deserialize::<(u32, u32)>() {
-                            map2.lock().unwrap().remove(&id);
-                        }
-                    }
-                });
-                for msg in actions {
-                    let Ok((id, key)) = msg.body().deserialize::<(u32, String)>() else {
+                let mut tokens: HashMap<u32, String> = HashMap::new();
+                for msg in signals {
+                    let member = msg.header().member().map(|m| m.to_string());
+                    let Ok((id, value)) = msg.body().deserialize::<(u32, String)>() else {
                         continue;
                     };
-                    if key != "open" {
-                        continue;
-                    }
-                    let session = map.lock().unwrap().get(&id).copied();
-                    if let Some(s) = session {
-                        on_open(s);
+                    match member.as_deref() {
+                        Some("ActivationToken") => {
+                            tokens.insert(id, value);
+                        }
+                        Some("ActionInvoked") => {
+                            let token = tokens.remove(&id);
+                            if let Some((action, session)) = NotifyAction::parse(&value) {
+                                on_action(action, session, token);
+                            }
+                        }
+                        _ => {}
                     }
                 }
             });
         }
-        Self {
-            conn,
-            session_by_id,
-        }
+        Self { conn }
     }
 
-    /// Fire-and-forget; `transient` keeps it out of the daemon's history. Returns 0 on failure.
     pub fn send(
         &self,
         summary: &str,
         body: &str,
         session_id: Option<i64>,
+        actions: &[NotifyAction],
         transient: bool,
         expire_ms: i32,
     ) -> u32 {
         let Some(conn) = &self.conn else { return 0 };
-        let actions: Vec<&str> = if session_id.is_some() {
-            vec!["open", "Open"]
-        } else {
-            vec![]
-        };
+        let actions: Vec<String> = session_id
+            .into_iter()
+            .flat_map(|s| {
+                actions.iter().flat_map(move |&a| {
+                    let label = NotifyAction::ALL
+                        .iter()
+                        .find(|x| x.0 == a)
+                        .map_or("", |x| x.2);
+                    [a.key(s), label.to_owned()]
+                })
+            })
+            .collect();
         let mut hints: HashMap<&str, Value> = HashMap::new();
         if transient {
             hints.insert("transient", Value::Bool(true));
@@ -118,17 +139,27 @@ impl Notifier {
                 expire_ms,
             ),
         );
-        let id = match reply.and_then(|m| m.body().deserialize::<u32>()) {
+        match reply.and_then(|m| m.body().deserialize::<u32>()) {
             Ok(id) => id,
             Err(e) => {
                 log::warn!("Failed to send desktop notification: {e}");
-                return 0;
+                0
             }
-        };
-        if let Some(s) = session_id {
-            self.session_by_id.lock().unwrap().insert(id, s);
         }
-        id
+    }
+}
+
+#[cfg(test)]
+mod notify_action_tests {
+    use super::NotifyAction;
+
+    #[test]
+    fn keys_round_trip() {
+        for (a, _, _) in NotifyAction::ALL {
+            assert_eq!(NotifyAction::parse(&a.key(42)), Some((a, 42)));
+        }
+        assert_eq!(NotifyAction::parse("open"), None);
+        assert_eq!(NotifyAction::parse("bogus:1"), None);
     }
 }
 

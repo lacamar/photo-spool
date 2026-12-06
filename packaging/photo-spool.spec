@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.12
+Version:        0.6.13
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,11 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.13-1
+- Fix notification Open action race
+- Add View image and Show in folder actions
+- Pass activation token to opened windows
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.12-1
 - Cargo.lock updated to the 8 bead versions
 - lint and 74 tests pass

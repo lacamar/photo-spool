@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.13
+Version:        0.6.14
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.14-1
+- Updated async-task, cc, find-msvc-tools, polling, rustls, socket-pktinfo in Cargo.lock
+- lint and tests pass
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.13-1
 - Fix notification Open action race
 - Add View image and Show in folder actions

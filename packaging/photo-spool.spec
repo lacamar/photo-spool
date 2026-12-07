@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.14
+Version:        0.6.15
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,11 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.15-1
+- Bumped the 6 crates in Cargo.lock
+- windows-sys stays at 0.61.2 for errno/rustix/tempfile/winapi-util
+- async-signal uses the windows-sys 0.101.0 it requires, already in the lockfile
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.14-1
 - Updated async-task, cc, find-msvc-tools, polling, rustls, socket-pktinfo in Cargo.lock
 - lint and tests pass

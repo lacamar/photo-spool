@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.15
+Version:        0.6.16
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,9 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.16-1
+- Bump serde_json 1.0.156 -> 1.0.157 in Cargo.lock only
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.15-1
 - Bumped the 6 crates in Cargo.lock
 - windows-sys stays at 0.61.2 for errno/rustix/tempfile/winapi-util

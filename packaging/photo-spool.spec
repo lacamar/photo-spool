@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.16
+Version:        0.6.17
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.17-1
+- Cargo.lock: getrandom 0.4.3->0.4.4, r-efi 6.0.0->7.2.0 via cargo update -p
+- lint and 75 tests pass
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.16-1
 - Bump serde_json 1.0.156 -> 1.0.157 in Cargo.lock only
 

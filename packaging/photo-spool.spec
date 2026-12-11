@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.18
+Version:        0.6.19
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.19-1
+- Cargo.lock has only the 7 listed updates
+- the windows-sys and unicode-width changes are reverted
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.18-1
 - Bumped serde/serde_core/serde_derive to 1.0.230 and unicode-segmentation to 1.14.0 in Cargo.lock onl
 

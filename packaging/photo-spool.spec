@@ -1,6 +1,6 @@
 Name:           photo-spool
 Version:        0.6.19
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
 License:        MIT
@@ -115,6 +115,9 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Thu Dec 17 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.19-2
+- Rebuild for Qt 6.12
+
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.19-1
 - Cargo.lock has only the 7 listed updates
 - the windows-sys and unicode-width changes are reverted

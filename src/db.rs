@@ -249,15 +249,10 @@ pub fn seed_demo_if_empty(conn: &mut Connection) -> rusqlite::Result<()> {
         } else {
             ""
         };
-        let ejectable = if kind != "mtp" {
-            "/run/media/demo/SONY"
-        } else {
-            ""
-        };
         tx.execute(
             "INSERT INTO sessions (started_at, finished_at, device_label, source_root, kind, status, \
              found_count, imported_count, duplicate_count, failed_count, bytes_saved, error_message, \
-             ejectable_path, ejected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+             ejected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
             params![
                 started.to_rfc3339(),
                 finished.to_rfc3339(),
@@ -270,8 +265,7 @@ pub fn seed_demo_if_empty(conn: &mut Connection) -> rusqlite::Result<()> {
                 duplicate,
                 failed,
                 bytes_saved,
-                error,
-                ejectable
+                error
             ],
         )?;
         let session_id = tx.last_insert_rowid();

@@ -150,7 +150,7 @@ fn disk_usage(root: &str) -> Option<(u64, u64, u64)> {
 pub fn compute_stats(conn: &Connection, root: &str) -> Value {
     // gvfs mounts don't always support statvfs: stats-less card is fine
     let (capacity, used, free) = disk_usage(root).unwrap_or_default();
-    let (mut file_count, mut new_count, mut content_bytes) = (0, 0, 0i64);
+    let (mut file_count, mut new_count) = (0, 0);
     let mut models: Vec<(String, usize)> = Vec::new();
     if Path::new(root).is_dir() {
         let files = scanner::find_importable_files(Path::new(root));
@@ -158,7 +158,6 @@ pub fn compute_stats(conn: &Connection, root: &str) -> Value {
         file_count = files.len();
         for f in &files {
             let Some(c) = metadata.get(f) else { continue };
-            content_bytes += c.size_bytes;
             if !c.camera_model.is_empty() {
                 match models.iter_mut().find(|(m, _)| *m == c.camera_model) {
                     Some(e) => e.1 += 1,
@@ -186,7 +185,6 @@ pub fn compute_stats(conn: &Connection, root: &str) -> Value {
     json!({
         "fileCount": file_count,
         "newCount": new_count,
-        "contentBytes": content_bytes,
         "cameraModel": top.map_or("", |t| t.0.as_str()),
         "capacityBytes": capacity,
         "usedBytes": used,
@@ -224,7 +222,6 @@ mod tests {
         let stats = compute_stats(&conn, &root);
         assert_eq!(stats["fileCount"], 3);
         assert_eq!(stats["newCount"], 2);
-        assert_eq!(stats["contentBytes"], 6);
         assert_eq!(stats["cameraModel"], "B");
         assert!(stats["capacityBytes"].as_u64().unwrap() > 0);
         let items = preview_scan(&conn, &root);

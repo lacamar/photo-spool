@@ -272,7 +272,7 @@ impl Pipeline {
             "failed"
         };
         log::error!("Import session {session_id} {status}: {e:#}");
-        if let Err(e) = self.finish(conn, session_id, status, &format!("{e:#}"), "") {
+        if let Err(e) = self.finish(conn, session_id, status, &format!("{e:#}")) {
             log::error!("Could not record session {session_id} as {status}: {e}");
         }
     }
@@ -311,7 +311,7 @@ impl Pipeline {
         )?;
         self.progress(session_id, PHASE_SCANNING, files.len(), files.len(), "");
         if files.is_empty() {
-            return self.finish(conn, session_id, "completed", "", root);
+            return self.finish(conn, session_id, "completed", "");
         }
 
         // metadata (and model inference) over the whole card before narrowing to a selection,
@@ -321,7 +321,7 @@ impl Pipeline {
         if let Some(selected) = &request.selected_filenames {
             files.retain(|f| selected.contains(&file_name(f)));
             if files.is_empty() {
-                return self.finish(conn, session_id, "completed", "", root);
+                return self.finish(conn, session_id, "completed", "");
             }
         }
 
@@ -334,7 +334,6 @@ impl Pipeline {
                     session_id,
                     "failed",
                     "The DNG converter (dnglab) isn't installed -- install the dnglab package, then retry from Settings.",
-                    "",
                 )?;
                 (self.emit)(Event::DnglabUnavailable(session_id));
                 return Ok(());
@@ -440,7 +439,7 @@ impl Pipeline {
         }
 
         if to_stage.is_empty() {
-            return self.finish(conn, session_id, "completed", "", root);
+            return self.finish(conn, session_id, "completed", "");
         }
 
         if request.mark_only {
@@ -466,7 +465,7 @@ impl Pipeline {
             for (_, name, order) in &intra_batch_duplicates {
                 record_file(conn, session_id, name, "duplicate", "", "", *order)?;
             }
-            return self.finish(conn, session_id, "completed", "", root);
+            return self.finish(conn, session_id, "completed", "");
         }
 
         let staging_out = staging_root.join("out");
@@ -596,7 +595,7 @@ impl Pipeline {
             "UPDATE sessions SET bytes_saved = bytes_saved + ? WHERE id = ?",
             params![placer.bytes_saved, session_id],
         )?;
-        self.finish(conn, session_id, "completed", "", root)
+        self.finish(conn, session_id, "completed", "")
     }
 
     fn finish(
@@ -605,11 +604,10 @@ impl Pipeline {
         session_id: i64,
         status: &str,
         error: &str,
-        ejectable: &str,
     ) -> anyhow::Result<()> {
         conn.execute(
-            "UPDATE sessions SET status = ?, finished_at = ?, error_message = ?, ejectable_path = ? WHERE id = ?",
-            params![status, db::now_utc(), error, ejectable, session_id],
+            "UPDATE sessions SET status = ?, finished_at = ?, error_message = ? WHERE id = ?",
+            params![status, db::now_utc(), error, session_id],
         )?;
         Ok(())
     }

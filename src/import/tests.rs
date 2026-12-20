@@ -322,18 +322,15 @@ fn failed_conversion_records_dnglab_output() {
 fn empty_card_completes_with_nothing() {
     let env = Env::new();
     let id = env.run(None, false);
-    let (status, found, ejectable): (String, i64, String) = env
+    let (status, found): (String, i64) = env
         .conn
         .query_row(
-            "SELECT status, found_count, ejectable_path FROM sessions WHERE id = ?",
+            "SELECT status, found_count FROM sessions WHERE id = ?",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .unwrap();
-    assert_eq!(
-        (status.as_str(), found, ejectable),
-        ("completed", 0, lossy(&env.card))
-    );
+    assert_eq!((status.as_str(), found), ("completed", 0));
 }
 
 #[test]

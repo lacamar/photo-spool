@@ -245,7 +245,6 @@ Item {
                 kindLabel: model.kindLabel
                 startedAt: model.startedAt
                 status: model.status
-                foundCount: model.foundCount
                 importedCount: model.importedCount
                 duplicateCount: model.duplicateCount
                 failedCount: model.failedCount

@@ -27,13 +27,10 @@ const USER_ROLE: i32 = 0x0100;
 const SESSION_ROLES: &[&str] = &[
     "sessionId",
     "startedAt",
-    "finishedAt",
     "deviceLabel",
-    "sourceRoot",
     "kind",
     "kindLabel",
     "status",
-    "foundCount",
     "importedCount",
     "duplicateCount",
     "failedCount",
@@ -43,7 +40,6 @@ const SESSION_ROLES: &[&str] = &[
     "progressPhase",
     "progressDone",
     "progressTotal",
-    "progressFile",
 ];
 
 // "rootPath", never "root": delegates expose roles as bare identifiers, shadowing `id: root`
@@ -57,23 +53,16 @@ const SOURCE_ROLES: &[&str] = &[
     "statsLoaded",
     "fileCount",
     "newCount",
-    "contentBytes",
     "cameraModel",
     "capacityBytes",
     "usedBytes",
     "freeBytes",
 ];
-const PROGRESS_KEYS: [&str; 4] = [
-    "progressPhase",
-    "progressDone",
-    "progressTotal",
-    "progressFile",
-];
-const STATS_KEYS: [&str; 8] = [
+const PROGRESS_KEYS: [&str; 3] = ["progressPhase", "progressDone", "progressTotal"];
+const STATS_KEYS: [&str; 7] = [
     "statsLoaded",
     "fileCount",
     "newCount",
-    "contentBytes",
     "cameraModel",
     "capacityBytes",
     "usedBytes",
@@ -82,7 +71,7 @@ const STATS_KEYS: [&str; 8] = [
 
 fn stats_defaults() -> Entry {
     let Value::Object(m) = json!({
-        "statsLoaded": false, "fileCount": 0, "newCount": 0, "contentBytes": 0, "cameraModel": "",
+        "statsLoaded": false, "fileCount": 0, "newCount": 0, "cameraModel": "",
         "capacityBytes": 0, "usedBytes": 0, "freeBytes": 0,
     }) else {
         unreachable!()
@@ -166,13 +155,10 @@ fn session_entry(r: &Row) -> rusqlite::Result<Entry> {
     let Value::Object(m) = json!({
         "sessionId": r.get::<_, i64>("id")?,
         "startedAt": started,
-        "finishedAt": r.get::<_, Option<String>>("finished_at")?.unwrap_or_default(),
         "deviceLabel": r.get::<_, String>("device_label")?,
-        "sourceRoot": r.get::<_, String>("source_root")?,
         "kindLabel": kind_label(&kind),
         "kind": kind,
         "status": r.get::<_, String>("status")?,
-        "foundCount": r.get::<_, i64>("found_count")?,
         "importedCount": r.get::<_, i64>("imported_count")?,
         "duplicateCount": r.get::<_, i64>("duplicate_count")?,
         "failedCount": r.get::<_, i64>("failed_count")?,
@@ -182,7 +168,6 @@ fn session_entry(r: &Row) -> rusqlite::Result<Entry> {
         "progressPhase": "",
         "progressDone": 0,
         "progressTotal": 0,
-        "progressFile": "",
     }) else {
         unreachable!()
     };
@@ -234,7 +219,6 @@ impl SessionListModel {
         phase: &str,
         done: i64,
         total: i64,
-        file: &str,
     ) {
         let Some(i) = self.position("sessionId", &json!(session_id)) else {
             return;
@@ -243,7 +227,6 @@ impl SessionListModel {
         e.insert("progressPhase".into(), json!(phase));
         e.insert("progressDone".into(), json!(done));
         e.insert("progressTotal".into(), json!(total));
-        e.insert("progressFile".into(), json!(file));
         self.changed(i);
     }
 

@@ -469,7 +469,7 @@ impl AppController {
         file: String,
     ) {
         if let Some(s) = self.sessions() {
-            s.set_progress(session_id, phase, done, total, &file);
+            s.set_progress(session_id, phase, done, total);
         }
         if session_id as i32 != self.active_session_id {
             return;

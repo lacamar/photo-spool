@@ -17,10 +17,6 @@ QtObject {
 
     readonly property bool isDark: mode === "dark" || (mode === "system" && systemPrefersDark)
 
-    function toggle() {
-        mode = isDark ? "light" : "dark"
-    }
-
     function tint(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
 
     readonly property var base: isDark
@@ -46,23 +42,10 @@ QtObject {
     readonly property color hover: tint(textPrimary, 0.05)
     readonly property color chipBackground: tint(textPrimary, 0.08)
     readonly property color danger: isDark ? "#ff7b63" : "#e01b24"
-    readonly property color dangerSoft: tint(danger, 0.12)
     readonly property color priority: "#e5a50a"
 
     readonly property color healthFresh: "#26a269"
     readonly property color healthDue: priority
-    readonly property color healthOverdue: danger
-    readonly property color healthDormant: textSecondary
-
-    function healthColor(status) {
-        switch (status) {
-        case "fresh": return healthFresh
-        case "due": return healthDue
-        case "overdue": return healthOverdue
-        case "dormant": return healthDormant
-        default: return textSecondary
-        }
-    }
 
     readonly property int radiusSmall: 8
     readonly property int radiusMedium: 12

@@ -105,8 +105,8 @@ impl Notifier {
         actions: &[NotifyAction],
         transient: bool,
         expire_ms: i32,
-    ) -> u32 {
-        let Some(conn) = &self.conn else { return 0 };
+    ) {
+        let Some(conn) = &self.conn else { return };
         let actions: Vec<String> = session_id
             .into_iter()
             .flat_map(|s| {
@@ -139,12 +139,8 @@ impl Notifier {
                 expire_ms,
             ),
         );
-        match reply.and_then(|m| m.body().deserialize::<u32>()) {
-            Ok(id) => id,
-            Err(e) => {
-                log::warn!("Failed to send desktop notification: {e}");
-                0
-            }
+        if let Err(e) = reply {
+            log::warn!("Failed to send desktop notification: {e}");
         }
     }
 }

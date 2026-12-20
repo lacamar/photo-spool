@@ -11,7 +11,6 @@ Rectangle {
     property string kindLabel: ""
     property string startedAt: ""
     property string status: "running"
-    property int foundCount: 0
     property int importedCount: 0
     property int duplicateCount: 0
     property int failedCount: 0

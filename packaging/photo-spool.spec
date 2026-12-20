@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.20
+Version:        0.6.21
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.21-1
+- Deleted unread session/source model roles, unused Theme members, SessionCard.foundCount, finish() ej
+- DB columns kept
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.20-1
 - Update chrono 0.4.45 -> 0.4.46 in Cargo.lock only
 

@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.21
+Version:        0.6.22
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,9 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.22-1
+- Added add_source and set_mount helpers to DeviceWatcher, replaced the three SourceAdded and four Mou
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.21-1
 - Deleted unread session/source model roles, unused Theme members, SessionCard.foundCount, finish() ej
 - DB columns kept

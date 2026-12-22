@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.22
+Version:        0.6.23
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.23-1
+- Extracted ModalPopup.qml and used it for settingsPopup, statsPopup and detailPopup. Reviewer rerun i
+- factory gate review still to run
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.22-1
 - Added add_source and set_mount helpers to DeviceWatcher, replaced the three SourceAdded and four Mou
 

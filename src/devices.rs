@@ -348,49 +348,21 @@ impl DeviceWatcher {
                 label = format!("{label} · {fs_label}");
             }
 
-            if let Some(existing) = self.sources.get_mut(&key) {
-                if existing.mounted != root.is_some() || existing.root != root {
-                    existing.mounted = root.is_some();
-                    existing.root = root.clone();
-                    (self.emit)(DeviceEvent::MountChanged {
-                        key: key.clone(),
-                        mounted: root.is_some(),
-                        root: root.clone().unwrap_or_default(),
-                    });
+            if let Some(existing) = self.sources.get(&key) {
+                let camera_media_unknown = existing.camera_media.is_none();
+                if existing.root != root {
+                    self.set_mount(&key, root.clone());
                 }
-                if let Some(r) = root.filter(|_| existing.camera_media.is_none()) {
+                if let Some(r) = root.filter(|_| camera_media_unknown) {
                     self.maybe_fire_auto_import(&key, &r, &label, "blockdev");
                 }
                 continue;
             }
-            self.sources.insert(
-                key.clone(),
-                Source {
-                    label: label.clone(),
-                    kind: "blockdev",
-                    mounted: root.is_some(),
-                    root: root.clone(),
-                    camera_media: None,
-                },
-            );
-            (self.emit)(DeviceEvent::SourceAdded {
-                key: key.clone(),
-                label: label.clone(),
-                kind: "blockdev".into(),
-                mounted: root.is_some(),
-                root: root.clone().unwrap_or_default(),
-            });
+            self.add_source(&key, &label, "blockdev", root.clone());
             if root.is_none() && self.auto_mount_attempted.insert(key.clone()) {
                 root = self.mount_blockdev(&key);
-                if let Some(r) = &root {
-                    let s = self.sources.get_mut(&key).unwrap();
-                    s.mounted = true;
-                    s.root = Some(r.clone());
-                    (self.emit)(DeviceEvent::MountChanged {
-                        key: key.clone(),
-                        mounted: true,
-                        root: r.clone(),
-                    });
+                if root.is_some() {
+                    self.set_mount(&key, root.clone());
                 }
             }
             if let Some(r) = root {
@@ -425,26 +397,50 @@ impl DeviceWatcher {
             .ok()
     }
 
-    /// On-demand mount of an unmounted card (blockdev only).
     pub fn mount_source(&mut self, key: &str) -> Option<String> {
         let source = self.sources.get(key)?;
         if source.kind != "blockdev" || source.mounted {
             return source.root.clone();
         }
+        let label = source.label.clone();
         let root = self.mount_blockdev(key)?;
-        let label = {
-            let s = self.sources.get_mut(key).unwrap();
-            s.mounted = true;
-            s.root = Some(root.clone());
-            s.label.clone()
-        };
-        (self.emit)(DeviceEvent::MountChanged {
-            key: key.into(),
-            mounted: true,
-            root: root.clone(),
-        });
+        self.set_mount(key, Some(root.clone()));
         self.maybe_fire_auto_import(key, &root, &label, "blockdev");
         Some(root)
+    }
+
+    fn add_source(&mut self, key: &str, label: &str, kind: &'static str, root: Option<String>) {
+        let mounted = root.is_some();
+        self.sources.insert(
+            key.into(),
+            Source {
+                label: label.into(),
+                kind,
+                mounted,
+                root: root.clone(),
+                camera_media: None,
+            },
+        );
+        (self.emit)(DeviceEvent::SourceAdded {
+            key: key.into(),
+            label: label.into(),
+            kind: kind.into(),
+            mounted,
+            root: root.unwrap_or_default(),
+        });
+    }
+
+    fn set_mount(&mut self, key: &str, root: Option<String>) {
+        let Some(source) = self.sources.get_mut(key) else {
+            return;
+        };
+        source.mounted = root.is_some();
+        source.root = root.clone();
+        (self.emit)(DeviceEvent::MountChanged {
+            key: key.into(),
+            mounted: root.is_some(),
+            root: root.unwrap_or_default(),
+        });
     }
 
     fn maybe_fire_auto_import(&mut self, key: &str, root: &str, label: &str, kind: &str) {
@@ -487,7 +483,6 @@ impl DeviceWatcher {
         let wifi_mounts = self.wifi.as_mut().map(|w| w.poll(&usb)).unwrap_or_default();
         for (udid, mountpoint) in wifi_mounts {
             let key = format!("wifi:{udid}");
-            // a remounting phone keeps its source (no remove/re-add, no repeat auto-import)
             let Some(mountpoint) = mountpoint else {
                 if self.sources.contains_key(&key) {
                     current.insert(key);
@@ -498,23 +493,7 @@ impl DeviceWatcher {
             if !self.sources.contains_key(&key) {
                 let root = narrow_iphone_root(&util::lossy(&mountpoint));
                 let label = "iPhone (Wi-Fi)".to_string();
-                self.sources.insert(
-                    key.clone(),
-                    Source {
-                        label: label.clone(),
-                        kind: "iphone",
-                        mounted: true,
-                        root: Some(root.clone()),
-                        camera_media: None,
-                    },
-                );
-                (self.emit)(DeviceEvent::SourceAdded {
-                    key: key.clone(),
-                    label: label.clone(),
-                    kind: "iphone".into(),
-                    mounted: true,
-                    root: root.clone(),
-                });
+                self.add_source(&key, &label, "iphone", Some(root.clone()));
                 self.maybe_fire_auto_import(&key, &root, &label, "mtp");
             }
         }
@@ -525,7 +504,6 @@ impl DeviceWatcher {
             if label.is_empty() {
                 label = gvfs_fallback_label(name);
             }
-            // "iphone" is display-only; sessions always record "mtp"
             let kind = if name.starts_with("afc:host=") {
                 "iphone"
             } else {
@@ -541,23 +519,7 @@ impl DeviceWatcher {
                 }
                 continue;
             }
-            self.sources.insert(
-                key.clone(),
-                Source {
-                    label: label.clone(),
-                    kind,
-                    mounted: true,
-                    root: Some(root.clone()),
-                    camera_media: None,
-                },
-            );
-            (self.emit)(DeviceEvent::SourceAdded {
-                key: key.clone(),
-                label: label.clone(),
-                kind: kind.into(),
-                mounted: true,
-                root: root.clone(),
-            });
+            self.add_source(&key, &label, kind, Some(root.clone()));
             self.maybe_fire_auto_import(&key, &root, &label, "mtp");
         }
 
@@ -625,14 +587,7 @@ impl DeviceWatcher {
                     &(opts,),
                 ) {
                     Ok(_) => {
-                        let s = self.sources.get_mut(k).unwrap();
-                        s.mounted = false;
-                        s.root = None;
-                        (self.emit)(DeviceEvent::MountChanged {
-                            key: k.clone(),
-                            mounted: false,
-                            root: String::new(),
-                        });
+                        self.set_mount(k, None);
                         true
                     }
                     Err(e) => {
@@ -668,6 +623,71 @@ impl DeviceWatcher {
 mod tests {
     use super::*;
     use crate::testutil::Isolated;
+    use std::sync::mpsc;
+
+    fn offline_watcher() -> (DeviceWatcher, mpsc::Receiver<DeviceEvent>) {
+        let (tx, rx) = mpsc::channel();
+        let watcher = DeviceWatcher {
+            emit: Box::new(move |event| tx.send(event).unwrap()),
+            mtp_enabled: false,
+            sources: HashMap::new(),
+            auto_mount_attempted: HashSet::new(),
+            auto_import_fired: HashSet::new(),
+            mtp_mount_attempts: HashMap::new(),
+            gvfs_fuse_last_check: None,
+            gvfs_unmounted_list_last_check: None,
+            usb_iphones: HashSet::new(),
+            wifi: None,
+            bus: None,
+        };
+        (watcher, rx)
+    }
+
+    #[test]
+    fn add_source_registers_and_announces_the_same_state() {
+        let (mut watcher, events) = offline_watcher();
+        for (key, root) in [("card", None), ("phone", Some("/mnt/phone".to_string()))] {
+            watcher.add_source(key, "Label", "iphone", root.clone());
+            let source = &watcher.sources[key];
+            assert_eq!(source.label, "Label");
+            assert_eq!(source.kind, "iphone");
+            assert_eq!(source.mounted, root.is_some());
+            assert_eq!(source.root, root);
+            assert_eq!(source.camera_media, None);
+            assert_eq!(
+                events.try_iter().collect::<Vec<_>>(),
+                [DeviceEvent::SourceAdded {
+                    key: key.into(),
+                    label: "Label".into(),
+                    kind: "iphone".into(),
+                    mounted: root.is_some(),
+                    root: root.unwrap_or_default(),
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn set_mount_updates_and_announces_the_same_state() {
+        let (mut watcher, events) = offline_watcher();
+        watcher.add_source("card", "Label", "blockdev", None);
+        events.try_iter().for_each(drop);
+        for root in [Some("/mnt/card".to_string()), None] {
+            watcher.set_mount("card", root.clone());
+            assert_eq!(watcher.sources["card"].mounted, root.is_some());
+            assert_eq!(watcher.sources["card"].root, root);
+            assert_eq!(
+                events.try_iter().collect::<Vec<_>>(),
+                [DeviceEvent::MountChanged {
+                    key: "card".into(),
+                    mounted: root.is_some(),
+                    root: root.unwrap_or_default(),
+                }]
+            );
+        }
+        watcher.set_mount("missing", None);
+        assert_eq!(events.try_iter().count(), 0);
+    }
 
     #[test]
     fn spawn_first_found_falls_back_past_missing_binaries() {

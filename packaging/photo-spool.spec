@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.23
+Version:        0.6.24
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.24-1
+- Updated the 20 listed semver-compatible crates in Cargo.lock
+- build, lint and 75 tests pass. RPM install and smoke test remain for the factory. rustls 0.23.49 add
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.23-1
 - Extracted ModalPopup.qml and used it for settingsPopup, statsPopup and detailPopup. Reviewer rerun i
 - factory gate review still to run

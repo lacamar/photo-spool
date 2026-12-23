@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.24
+Version:        0.6.25
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.25-1
+- Reapplied add_source and set_mount helpers in DeviceWatcher with tests for registry and event agreem
+- the earlier smoke failure was a missing install (0.6.18-1 is installed here). Smoke test not rerun: 
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.24-1
 - Updated the 20 listed semver-compatible crates in Cargo.lock
 - build, lint and 75 tests pass. RPM install and smoke test remain for the factory. rustls 0.23.49 add

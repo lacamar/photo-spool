@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.25
+Version:        0.6.26
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,10 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.26-1
+- Reapplied ModalPopup extraction (b2f0794): lint and 75 tests pass, isolated offscreen load is clean.
+- factory smoke and gate review still to run
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.25-1
 - Reapplied add_source and set_mount helpers in DeviceWatcher with tests for registry and event agreem
 - the earlier smoke failure was a missing install (0.6.18-1 is installed here). Smoke test not rerun: 

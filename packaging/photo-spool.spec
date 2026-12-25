@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.26
+Version:        0.6.27
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,9 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.27-1
+- Updated 29 semver-compatible dependencies in Cargo.lock. cargo build --locked, just lint and just te
+
 * Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.26-1
 - Reapplied ModalPopup extraction (b2f0794): lint and 75 tests pass, isolated offscreen load is clean.
 - factory smoke and gate review still to run

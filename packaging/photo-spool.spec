@@ -3,7 +3,7 @@ Version:        0.6.28
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
-License:        MIT
+License:        AGPL-3.0-only
 URL:            https://github.com/lacamar/photo-spool
 Source0:        %{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.gz

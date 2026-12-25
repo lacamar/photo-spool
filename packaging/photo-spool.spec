@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.27
+Version:        0.6.28
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,11 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.28-1
+- Re-added add_source and set_mount helpers to DeviceWatcher with tests (c52a578)
+- lint, 77 tests and cargo build --locked pass. Earlier reverts were install-version smoke failures
+- 0.6.27-1 is now built on COPR and installed
+
 * Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.27-1
 - Updated 29 semver-compatible dependencies in Cargo.lock. cargo build --locked, just lint and just te
 

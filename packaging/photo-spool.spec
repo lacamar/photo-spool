@@ -1,5 +1,5 @@
 Name:           photo-spool
-Version:        0.6.30
+Version:        0.6.31
 Release:        1%{?dist}
 Summary:        Automatic raw -> lossless DNG photo import from cameras and iPhones
 
@@ -115,6 +115,9 @@ done
 %{_userunitdir}/%{name}.service
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.31-1
+- Update proc-macro2 1.0.107 -> 1.0.109 in Cargo.lock only
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.30-1
 - Update cc 1.15.0 -> 1.16.0 and pastey 0.2.3 -> 0.2.4 in Cargo.lock
 - no other entries changed
